@@ -77,7 +77,7 @@ export function HabitCard({
   };
 
   return (
-    <article className="relative rounded-xl border border-[#27272A] bg-[#141417] p-3 transition-colors duration-150">
+    <article className="relative rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] p-2.5">
       {/* Card Header */}
       <div className="mb-2.5 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
@@ -88,7 +88,7 @@ export function HabitCard({
               borderColor: accent.badgeBorder,
               color: accent.hex,
             }}
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] border"
           >
             <HabitIcon name={habit.icon} size={13} strokeWidth={2.1} />
           </div>
@@ -98,7 +98,7 @@ export function HabitCard({
             type="button"
             onClick={() => setIsEditing((prev) => !prev)}
             title="Edit or delete habit"
-            className="min-w-0 truncate rounded px-1 py-0.5 -ml-1 text-left text-[13px] font-semibold leading-tight text-zinc-100 transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-400"
+            className="-ml-1 min-w-0 truncate rounded-[4px] px-1 py-0.5 text-left text-[13px] font-semibold leading-tight text-[var(--color-text-primary)] hover:bg-white/5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-text-primary)]"
           >
             {habit.name}
           </button>
@@ -106,12 +106,15 @@ export function HabitCard({
           {/* Tiny Streak Pill */}
           <span
             title={`Current streak: ${streak} day${streak === 1 ? '' : 's'}`}
-            className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[#27272A] bg-[#1B1B20] px-1.5 py-[1px] font-mono text-[10px] font-medium tabular-nums text-zinc-300"
+            className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-1.5 py-[1px] font-mono text-[10px] font-medium tabular-nums text-[var(--color-text-primary)]"
           >
             <Flame
               size={10}
               strokeWidth={2.2}
-              style={{ color: streak > 0 ? accent.hex : '#52525B' }}
+              className="shrink-0"
+              style={{
+                color: streak > 0 ? accent.hex : 'var(--color-text-muted)',
+              }}
             />
             <span>{streak}</span>
           </span>
@@ -136,33 +139,33 @@ export function HabitCard({
                 }
               : undefined
           }
-          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-all duration-150 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 ${
+          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-transform duration-150 ease-[var(--ease-out)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-text-primary)] ${
             isTodayDone
               ? 'shadow-sm'
-              : 'border-[#323238] bg-[#1B1B20] text-zinc-500 hover:border-zinc-500 hover:text-zinc-200'
+              : 'border-[var(--color-border-strong)] bg-[var(--color-bg-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
           }`}
         >
-          <Check size={14} strokeWidth={2.6} />
+          <Check size={14} strokeWidth={2.6} className="shrink-0" />
         </button>
       </div>
 
-      {/* Inline Edit / Delete Popover */}
+      {/* Inline Edit / Delete Popover (outer 12px -> p-2 8px -> inner 4px) */}
       {isEditing && (
         <form
           onSubmit={handleSave}
-          className="mb-2.5 rounded-lg border border-[#2E2E34] bg-[#0E0E11] p-2.5 shadow-xl"
+          className="animate-popover mb-2.5 rounded-xl border border-[var(--color-border-elevated)] bg-[var(--color-bg-inset)] p-2 shadow-xl"
         >
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-zinc-300">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="min-w-0 truncate text-[11px] font-semibold text-[var(--color-text-primary)]">
               Edit Habit
             </span>
             <button
               type="button"
               onClick={() => setIsEditing(false)}
               aria-label="Close edit popover"
-              className="rounded p-0.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+              className="shrink-0 rounded-[4px] p-0.5 text-[var(--color-text-muted)] hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text-primary)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-text-primary)]"
             >
-              <X size={13} />
+              <X size={13} className="shrink-0" />
             </button>
           </div>
 
@@ -172,12 +175,13 @@ export function HabitCard({
             value={draftName}
             onChange={(e) => setDraftName(e.target.value)}
             maxLength={60}
+            aria-label="Habit name"
             placeholder="Habit name"
-            className="mb-2.5 w-full rounded-md border border-[#27272A] bg-[#141417] px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 focus:border-zinc-500 focus:outline-none"
+            className="mb-2 w-full rounded-[4px] border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] px-2.5 py-1.5 text-xs text-[var(--color-text-primary)] placeholder-[var(--color-text-muted)] focus:border-[var(--color-text-secondary)] focus:outline-none"
           />
 
           {/* Compact Icon Picker */}
-          <div className="mb-2.5 grid grid-cols-6 gap-1">
+          <div className="mb-2 grid grid-cols-6 gap-1">
             {HABIT_ICON_OPTIONS.map((opt) => {
               const selected = draftIcon === opt.id;
               return (
@@ -185,6 +189,8 @@ export function HabitCard({
                   key={opt.id}
                   type="button"
                   title={opt.label}
+                  aria-label={opt.label}
+                  aria-pressed={selected}
                   onClick={() => setDraftIcon(opt.id)}
                   style={
                     selected
@@ -195,21 +201,23 @@ export function HabitCard({
                         }
                       : undefined
                   }
-                  className={`flex h-7 items-center justify-center rounded-md border text-zinc-400 transition-colors ${
+                  className={`flex h-7 items-center justify-center rounded-[4px] border text-[var(--color-text-secondary)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-text-primary)] ${
                     selected
                       ? ''
-                      : 'border-[#27272A] bg-[#141417] hover:border-zinc-600 hover:text-zinc-200'
+                      : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)]'
                   }`}
                 >
-                  <HabitIcon name={opt.id} size={13} />
+                  <HabitIcon name={opt.id} size={13} className="shrink-0" />
                 </button>
               );
             })}
           </div>
 
           {/* Accent Color Picker */}
-          <div className="mb-3 flex items-center justify-between gap-1.5">
-            <span className="text-[11px] text-zinc-500">Color</span>
+          <div className="mb-2.5 flex items-center justify-between gap-1.5">
+            <span className="text-[11px] text-[var(--color-text-muted)]">
+              Color
+            </span>
             <div className="flex items-center gap-1.5">
               {ACCENT_LIST.map((palette) => {
                 const selected = draftColor === palette.id;
@@ -219,11 +227,12 @@ export function HabitCard({
                     type="button"
                     title={palette.label}
                     aria-label={palette.label}
+                    aria-pressed={selected}
                     onClick={() => setDraftColor(palette.id)}
                     style={{ backgroundColor: palette.hex }}
-                    className={`h-4 w-4 rounded-full transition-transform ${
+                    className={`h-4 w-4 rounded-full transition-transform duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-text-primary)] ${
                       selected
-                        ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#0E0E11]'
+                        ? 'scale-110 ring-2 ring-[var(--color-text-primary)] ring-offset-2 ring-offset-[var(--color-bg-inset)]'
                         : 'opacity-70 hover:opacity-100'
                     }`}
                   />
@@ -232,15 +241,15 @@ export function HabitCard({
             </div>
           </div>
 
-          {/* Actions: Delete & Save */}
-          <div className="flex items-center justify-between border-t border-[#222226] pt-2">
+          {/* Actions: Delete & Single Primary Save */}
+          <div className="flex items-center justify-between border-t border-[var(--color-bg-cell-empty)] pt-2">
             {!confirmDelete ? (
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
-                className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-medium text-rose-400 transition-colors hover:bg-rose-500/10"
+                className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-1 text-[11px] font-medium text-[var(--color-status-danger)] hover:bg-white/5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-text-primary)]"
               >
-                <Trash2 size={11} />
+                <Trash2 size={11} className="shrink-0" />
                 <span>Delete</span>
               </button>
             ) : (
@@ -248,14 +257,15 @@ export function HabitCard({
                 <button
                   type="button"
                   onClick={() => onDeleteHabit(habit.id)}
-                  className="rounded bg-rose-600 px-2 py-1 text-[11px] font-medium text-white transition-colors hover:bg-rose-500"
+                  className="inline-flex items-center gap-1 rounded-[4px] bg-[var(--color-status-danger-solid)] px-2 py-1 text-[11px] font-medium text-[var(--color-text-primary)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-text-primary)]"
                 >
-                  Confirm
+                  <Trash2 size={10} className="shrink-0" />
+                  <span>Confirm</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(false)}
-                  className="rounded px-1.5 py-1 text-[11px] text-zinc-400 hover:text-zinc-200"
+                  className="rounded-[4px] px-1.5 py-1 text-[11px] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-text-primary)]"
                 >
                   Keep
                 </button>
@@ -266,14 +276,14 @@ export function HabitCard({
               <button
                 type="button"
                 onClick={() => setIsEditing(false)}
-                className="rounded-md px-2 py-1 text-[11px] font-medium text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+                className="rounded-[4px] px-2 py-1 text-[11px] font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text-primary)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-text-primary)]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={!draftName.trim()}
-                className="rounded-md bg-zinc-100 px-2.5 py-1 text-[11px] font-semibold text-zinc-950 transition-colors hover:bg-white disabled:opacity-40"
+                className="rounded-[4px] bg-[var(--color-accent-solid)] px-2.5 py-1 text-[11px] font-semibold text-[var(--color-accent-contrast)] hover:opacity-90 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-text-primary)]"
               >
                 Save
               </button>

@@ -61,8 +61,8 @@ export function HeatmapGrid({
 
   const getTooltipPositionClass = (colIndex: number, total: number): string => {
     const ratio = colIndex / Math.max(1, total - 1);
-    if (ratio < 0.22) return 'left-0 translate-x-0';
-    if (ratio > 0.78) return 'right-0 translate-x-0';
+    if (ratio < 0.22) return 'left-0';
+    if (ratio > 0.78) return 'right-0';
     return 'left-1/2 -translate-x-1/2';
   };
 
@@ -72,7 +72,7 @@ export function HeatmapGrid({
       {hovered && (
         <div
           role="tooltip"
-          className={`pointer-events-none absolute -top-7 z-30 whitespace-nowrap rounded-md border border-[#27272A] bg-[#18181B] px-2 py-0.5 text-[10px] font-medium text-zinc-200 shadow-lg ${getTooltipPositionClass(
+          className={`animate-tooltip pointer-events-none absolute -top-7 z-30 whitespace-nowrap rounded-[6px] border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-2 py-0.5 text-[10px] font-medium text-[var(--color-text-primary)] shadow-lg ${getTooltipPositionClass(
             hovered.colIndex,
             columns.length
           )}`}
@@ -80,10 +80,12 @@ export function HeatmapGrid({
           <span className="font-mono tabular-nums">
             {formatTooltipDate(hovered.cell.date)}
           </span>
-          <span className="mx-1 text-zinc-500">·</span>
+          <span className="mx-1 text-[var(--color-text-muted)]">·</span>
           <span
             style={{
-              color: completions[hovered.cell.dateKey] ? accent.hex : '#A1A1AA',
+              color: completions[hovered.cell.dateKey]
+                ? accent.hex
+                : 'var(--color-text-secondary)',
             }}
           >
             {completions[hovered.cell.dateKey] ? 'Done' : 'Missed'}
@@ -95,19 +97,19 @@ export function HeatmapGrid({
         {/* Compact Mon-Sun row labels */}
         <div
           aria-hidden="true"
-          className="grid grid-rows-7 gap-[2px] w-[11px] shrink-0"
+          className="grid w-[11px] shrink-0 grid-rows-7 gap-[2px]"
         >
           {WEEKDAY_LABELS.map((label, idx) => (
             <span
               key={idx}
-              className="flex h-[8px] items-center justify-end font-mono text-[8px] leading-none text-zinc-600"
+              className="flex h-[8px] items-center justify-end font-mono text-[8px] leading-none text-[var(--color-text-subtle)]"
             >
               {label}
             </span>
           ))}
         </div>
 
-        {/* 7-row x N-week square grid */}
+        {/* 7-row x N-week square grid (zero animation on 100+/day cell interactions) */}
         <div className="flex gap-[2px]">
           {columns.map((col, colIndex) => (
             <div key={col[0].dateKey} className="grid grid-rows-7 gap-[2px]">
@@ -117,7 +119,7 @@ export function HeatmapGrid({
                     <div
                       key={cell.dateKey}
                       aria-hidden="true"
-                      className="h-[8px] w-[8px] rounded-[2px] bg-[#18181B]/40"
+                      className="h-[8px] w-[8px] rounded-[2px] bg-[var(--color-bg-elevated)] opacity-40"
                     />
                   );
                 }
@@ -140,11 +142,13 @@ export function HeatmapGrid({
                     }. Click to toggle.`}
                     aria-pressed={completed}
                     style={{
-                      backgroundColor: completed ? accent.hex : '#222226',
+                      backgroundColor: completed
+                        ? accent.hex
+                        : 'var(--color-bg-cell-empty)',
                     }}
-                    className={`block h-[8px] w-[8px] rounded-[2px] transition-transform duration-100 hover:scale-125 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-300 ${
+                    className={`block h-[8px] w-[8px] rounded-[2px] hover:ring-1 hover:ring-[var(--color-text-secondary)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-text-primary)] ${
                       cell.isToday && !completed
-                        ? 'ring-1 ring-inset ring-zinc-500/70'
+                        ? 'ring-1 ring-inset ring-[var(--color-text-muted)]'
                         : ''
                     }`}
                   />

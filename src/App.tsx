@@ -1,27 +1,57 @@
-import { FileJson, Plus, RotateCcw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Clock, Plus } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AddHabitPopover } from './components/AddHabitPopover';
-import { ExportImportModal } from './components/ExportImportModal';
-import { HabitCard } from './components/HabitCard';
-import { AccentColor, Habit, HabitIconName } from './types/habit';
-import { formatHeaderDate, getLocalToday } from './utils/dates';
 import {
-  createSampleHabits,
-  loadHabits,
-  saveHabits,
-} from './utils/sampleData';
+  FocusTimerModal,
+  FocusTimerState,
+} from './components/FocusTimerModal';
+import { FocusTodoList } from './components/FocusTodoList';
+import { HabitCard } from './components/HabitCard';
+import { TimeBudgetPanel } from './components/TimeBudgetPanel';
+import { AccentColor, Habit, HabitIconName } from './types/habit';
+import { formatDateKey, formatHeaderDate, getLocalToday } from './utils/dates';
+import { loadHabits, saveHabits } from './utils/sampleData';
+import {
+  FocusTodoItem,
+  FocusTodoState,
+  formatCountdown,
+  loadFocusTodo,
+  loadTimeBudgetConfig,
+  saveFocusTodo,
+  saveTimeBudgetConfig,
+  TimeBudgetConfig,
+} from './utils/timeBudget';
 
 export default function App() {
   const [habits, setHabits] = useState<Habit[]>(() => loadHabits());
   const [today, setToday] = useState<Date>(() => getLocalToday());
   const [showAdd, setShowAdd] = useState(false);
-  const [showJsonModal, setShowJsonModal] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [showTimeBudget, setShowTimeBudget] = useState(false);
 
-  // Persist changes to localStorage
+  const [timeBudgetConfig, setTimeBudgetConfig] = useState<TimeBudgetConfig>(
+    () => loadTimeBudgetConfig(loadHabits())
+  );
+  const [focusTodo, setFocusTodo] = useState<FocusTodoState | null>(() =>
+    loadFocusTodo(formatDateKey(getLocalToday()), loadHabits())
+  );
+  const [activeTimer, setActiveTimer] = useState<FocusTimerState | null>(null);
+  const [isTimerModalOpen, setIsTimerModalOpen] = useState(false);
+  const timerEndAtRef = useRef<number | null>(null);
+
+  // Persist habits to localStorage
   useEffect(() => {
     saveHabits(habits);
   }, [habits]);
+
+  // Persist Time Budget Split config to localStorage
+  useEffect(() => {
+    saveTimeBudgetConfig(timeBudgetConfig);
+  }, [timeBudgetConfig]);
+
+  // Persist confirmed Focus To-Do list to localStorage
+  useEffect(() => {
+    saveFocusTodo(focusTodo);
+  }, [focusTodo]);
 
   // Keep "today" fresh if sidebar stays open across midnight
   useEffect(() => {
@@ -40,6 +70,49 @@ export default function App() {
       window.clearInterval(timer);
     };
   }, []);
+
+  const markHabitDoneToday = useCallback((habitId: string) => {
+    const todayKey = formatDateKey(getLocalToday());
+    setHabits((prev) =>
+      prev.map((h) => {
+        if (h.id !== habitId) return h;
+        if (h.completions[todayKey]) return h;
+        return {
+          ...h,
+          completions: { ...h.completions, [todayKey]: true },
+        };
+      })
+    );
+  }, []);
+
+  // Drift-free focus countdown interval
+  useEffect(() => {
+    if (!activeTimer?.isRunning) return;
+    const targetHabitId = activeTimer.habitId;
+
+    const intervalId = window.setInterval(() => {
+      const endAt = timerEndAtRef.current;
+      if (!endAt) return;
+      const remaining = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+
+      if (remaining <= 0) {
+        timerEndAtRef.current = null;
+        window.clearInterval(intervalId);
+        setActiveTimer((prev) =>
+          prev ? { ...prev, remainingSeconds: 0, isRunning: false } : null
+        );
+        markHabitDoneToday(targetHabitId);
+      } else {
+        setActiveTimer((prev) =>
+          prev && prev.remainingSeconds !== remaining
+            ? { ...prev, remainingSeconds: remaining }
+            : prev
+        );
+      }
+    }, 250);
+
+    return () => window.clearInterval(intervalId);
+  }, [activeTimer?.isRunning, activeTimer?.habitId, markHabitDoneToday]);
 
   const handleToggleDate = (habitId: string, dateKey: string) => {
     setHabits((prev) =>
@@ -78,6 +151,10 @@ export default function App() {
       createdAt: new Date().toISOString(),
     };
     setHabits((prev) => [newHabit, ...prev]);
+    setTimeBudgetConfig((prev) => ({
+      ...prev,
+      selectedIds: [id, ...prev.selectedIds],
+    }));
   };
 
   const handleUpdateHabit = (
@@ -91,32 +168,110 @@ export default function App() {
 
   const handleDeleteHabit = (habitId: string) => {
     setHabits((prev) => prev.filter((h) => h.id !== habitId));
+    setTimeBudgetConfig((prev) => ({
+      ...prev,
+      selectedIds: prev.selectedIds.filter((id) => id !== habitId),
+    }));
+    setFocusTodo((prev) => {
+      if (!prev) return null;
+      const remaining = prev.items.filter((i) => i.habitId !== habitId);
+      return remaining.length > 0 ? { ...prev, items: remaining } : null;
+    });
+    if (activeTimer?.habitId === habitId) {
+      timerEndAtRef.current = null;
+      setActiveTimer(null);
+      setIsTimerModalOpen(false);
+    }
   };
 
-  const handleResetSample = () => {
-    setHabits(createSampleHabits());
-    setConfirmReset(false);
-    setShowAdd(false);
+  const handleConfirmFocusPlan = (
+    items: FocusTodoItem[],
+    totalMinutes: number
+  ) => {
+    setFocusTodo({
+      dateKey: formatDateKey(today),
+      totalMinutes,
+      items,
+    });
+    setShowTimeBudget(false);
   };
 
-  const handleImportHabits = (imported: Habit[]) => {
-    setHabits(imported);
+  const handleStartTimer = (habitId: string, minutes: number) => {
+    const totalSeconds = Math.max(60, Math.round(minutes * 60));
+    timerEndAtRef.current = Date.now() + totalSeconds * 1000;
+    setActiveTimer({
+      habitId,
+      totalSeconds,
+      remainingSeconds: totalSeconds,
+      isRunning: true,
+    });
+    setIsTimerModalOpen(true);
   };
+
+  const handleTogglePauseTimer = () => {
+    if (!activeTimer) return;
+    if (activeTimer.isRunning) {
+      const remaining = timerEndAtRef.current
+        ? Math.max(0, Math.ceil((timerEndAtRef.current - Date.now()) / 1000))
+        : activeTimer.remainingSeconds;
+      timerEndAtRef.current = null;
+      setActiveTimer({
+        ...activeTimer,
+        remainingSeconds: remaining,
+        isRunning: false,
+      });
+    } else if (activeTimer.remainingSeconds > 0) {
+      timerEndAtRef.current =
+        Date.now() + activeTimer.remainingSeconds * 1000;
+      setActiveTimer({
+        ...activeTimer,
+        isRunning: true,
+      });
+    }
+  };
+
+  const handleResetModalTimer = () => {
+    if (!activeTimer) return;
+    timerEndAtRef.current = null;
+    setActiveTimer({
+      ...activeTimer,
+      remainingSeconds: activeTimer.totalSeconds,
+      isRunning: false,
+    });
+  };
+
+  const handleMarkModalHabitDone = () => {
+    if (!activeTimer) return;
+    markHabitDoneToday(activeTimer.habitId);
+    timerEndAtRef.current = null;
+    setActiveTimer(null);
+    setIsTimerModalOpen(false);
+  };
+
+  const activeTimerHabit = activeTimer
+    ? habits.find((h) => h.id === activeTimer.habitId) ?? null
+    : null;
+
+  const hasLiveTimerBadge =
+    !isTimerModalOpen && activeTimer && activeTimer.remainingSeconds > 0;
 
   return (
-    <div className="min-h-screen w-full bg-[#09090B] px-2.5 py-2.5 text-zinc-100">
+    <div className="min-h-screen w-full bg-[var(--color-bg-canvas)] px-2.5 py-2.5 text-[var(--color-text-primary)]">
       {/* Slim Top Bar */}
       <header className="mb-2.5 flex items-center justify-between gap-2 px-0.5">
         <div className="flex min-w-0 items-baseline gap-1.5">
-          <h1 className="shrink-0 text-[14px] font-bold tracking-tight text-zinc-100">
+          <h1 className="shrink-0 text-[14px] font-bold tracking-tight text-[var(--color-text-primary)]">
             Habits
           </h1>
-          <span aria-hidden="true" className="text-[11px] text-zinc-600">
+          <span
+            aria-hidden="true"
+            className="text-[11px] text-[var(--color-text-subtle)]"
+          >
             ·
           </span>
           <time
             dateTime={today.toISOString().slice(0, 10)}
-            className="truncate font-mono text-[11px] tabular-nums text-zinc-400"
+            className="min-w-0 truncate font-mono text-[11px] tabular-nums text-[var(--color-text-secondary)]"
           >
             {formatHeaderDate(today)}
           </time>
@@ -126,77 +281,93 @@ export default function App() {
           <button
             type="button"
             onClick={() => {
+              if (hasLiveTimerBadge) {
+                setIsTimerModalOpen(true);
+              } else {
+                setShowTimeBudget((prev) => !prev);
+                setShowAdd(false);
+              }
+            }}
+            title={
+              hasLiveTimerBadge
+                ? 'Open active focus timer'
+                : 'Time Budget Split'
+            }
+            aria-label={
+              hasLiveTimerBadge
+                ? 'Open active focus timer'
+                : 'Time Budget Split'
+            }
+            aria-expanded={showTimeBudget}
+            className={`flex h-7 items-center justify-center rounded-[6px] border focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-text-primary)] ${
+              hasLiveTimerBadge ? 'gap-1 px-1.5' : 'w-7'
+            } ${
+              showTimeBudget
+                ? 'border-[var(--color-border-strong)] bg-[var(--color-bg-elevated)] text-[var(--color-text-primary)]'
+                : hasLiveTimerBadge
+                ? 'border-[var(--color-accent-solid)] bg-[var(--color-bg-surface)] text-[var(--color-accent-solid)] hover:opacity-90'
+                : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)]'
+            }`}
+          >
+            <Clock size={13} strokeWidth={2.1} className="shrink-0" />
+            {hasLiveTimerBadge && activeTimer && (
+              <span className="font-mono text-[10px] font-medium tabular-nums">
+                {formatCountdown(activeTimer.remainingSeconds)}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
               setShowAdd((prev) => !prev);
-              setConfirmReset(false);
+              setShowTimeBudget(false);
             }}
             title="Add Habit"
             aria-label="Add Habit"
             aria-expanded={showAdd}
-            className={`flex h-7 w-7 items-center justify-center rounded-md border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-400 ${
+            className={`flex h-7 w-7 items-center justify-center rounded-[6px] border focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-text-primary)] ${
               showAdd
-                ? 'border-zinc-500 bg-zinc-800 text-white'
-                : 'border-[#27272A] bg-[#141417] text-zinc-300 hover:border-zinc-600 hover:text-white'
+                ? 'border-[var(--color-border-strong)] bg-[var(--color-bg-elevated)] text-[var(--color-text-primary)]'
+                : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)]'
             }`}
           >
-            <Plus size={14} strokeWidth={2.2} />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setShowJsonModal(true);
-              setConfirmReset(false);
-            }}
-            title="Export / Import JSON"
-            aria-label="Export or Import JSON"
-            className="flex h-7 w-7 items-center justify-center rounded-md border border-[#27272A] bg-[#141417] text-zinc-400 transition-colors duration-150 hover:border-zinc-600 hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-400"
-          >
-            <FileJson size={13} strokeWidth={2} />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setConfirmReset((prev) => !prev);
-              setShowAdd(false);
-            }}
-            title="Reset Sample Data"
-            aria-label="Reset Sample Data"
-            aria-expanded={confirmReset}
-            className={`flex h-7 w-7 items-center justify-center rounded-md border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-400 ${
-              confirmReset
-                ? 'border-amber-500/60 bg-amber-500/10 text-amber-400'
-                : 'border-[#27272A] bg-[#141417] text-zinc-400 hover:border-zinc-600 hover:text-zinc-100'
-            }`}
-          >
-            <RotateCcw size={13} strokeWidth={2} />
+            <Plus size={14} strokeWidth={2.2} className="shrink-0" />
           </button>
         </div>
       </header>
 
-      {/* Inline Reset Confirmation Strip */}
-      {confirmReset && (
-        <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#27272A] bg-[#141417] px-3 py-2">
-          <span className="text-[11px] text-zinc-300">
-            Reset to sample habits?
-          </span>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setConfirmReset(false)}
-              className="rounded px-2 py-1 text-[11px] font-medium text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleResetSample}
-              className="rounded bg-amber-500 px-2.5 py-1 text-[11px] font-semibold text-zinc-950 transition-colors hover:bg-amber-400"
-            >
-              Reset
-            </button>
-          </div>
-        </div>
+      {/* Time Budget Split Setup Panel (Dial + Selection + Confirm) */}
+      {showTimeBudget && (
+        <TimeBudgetPanel
+          habits={habits}
+          today={today}
+          config={timeBudgetConfig}
+          onChangeConfig={setTimeBudgetConfig}
+          onConfirmPlan={handleConfirmFocusPlan}
+          onClose={() => setShowTimeBudget(false)}
+        />
+      )}
+
+      {/* Separate Confirmed Focus To-Do Section */}
+      {focusTodo && !showTimeBudget && (
+        <FocusTodoList
+          todoState={focusTodo}
+          habits={habits}
+          today={today}
+          activeTimer={activeTimer}
+          onStartTimer={handleStartTimer}
+          onOpenActiveTimer={() => setIsTimerModalOpen(true)}
+          onToggleDoneToday={(habitId) =>
+            handleToggleDate(habitId, formatDateKey(today))
+          }
+          onClearPlan={() => {
+            setFocusTodo(null);
+            timerEndAtRef.current = null;
+            setActiveTimer(null);
+            setIsTimerModalOpen(false);
+          }}
+        />
       )}
 
       {/* Inline New Habit Form */}
@@ -222,35 +393,31 @@ export default function App() {
           ))}
         </main>
       ) : (
-        <main className="rounded-xl border border-[#27272A] bg-[#141417] p-5 text-center">
-          <p className="mb-3 text-xs text-zinc-400">
-            No habits tracked yet. Add one or restore sample data.
+        <main className="rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] p-5 text-center">
+          <p className="mb-3 text-xs text-[var(--color-text-secondary)]">
+            No habits tracked yet.
           </p>
-          <div className="flex items-center justify-center gap-2">
+          <div className="flex items-center justify-center">
             <button
               type="button"
               onClick={() => setShowAdd(true)}
-              className="rounded-md bg-zinc-100 px-3 py-1.5 text-[11px] font-semibold text-zinc-950 transition-colors hover:bg-white"
+              className="rounded-[6px] bg-[var(--color-accent-solid)] px-3 py-1.5 text-[11px] font-semibold text-[var(--color-accent-contrast)] hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-text-primary)]"
             >
               Add Habit
-            </button>
-            <button
-              type="button"
-              onClick={handleResetSample}
-              className="rounded-md border border-[#27272A] bg-[#1B1B20] px-3 py-1.5 text-[11px] font-medium text-zinc-300 transition-colors hover:border-zinc-600 hover:text-white"
-            >
-              Load Sample
             </button>
           </div>
         </main>
       )}
 
-      {/* JSON Export/Import Modal */}
-      {showJsonModal && (
-        <ExportImportModal
-          habits={habits}
-          onImport={handleImportHabits}
-          onClose={() => setShowJsonModal(false)}
+      {/* Blurred-Backdrop Focus Timer Modal */}
+      {isTimerModalOpen && activeTimer && activeTimerHabit && (
+        <FocusTimerModal
+          habit={activeTimerHabit}
+          timer={activeTimer}
+          onTogglePause={handleTogglePauseTimer}
+          onReset={handleResetModalTimer}
+          onMarkDone={handleMarkModalHabitDone}
+          onClose={() => setIsTimerModalOpen(false)}
         />
       )}
     </div>
