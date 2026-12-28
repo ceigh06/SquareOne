@@ -1,0 +1,6 @@
+{
+  "name": "HabitRail",
+  "description": "Lightweight OLED dark-mode habit tracker designed as a narrow vertical desktop sidebar widget with interactive heatmaps.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
