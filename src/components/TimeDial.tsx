@@ -1,5 +1,6 @@
 import { Minus, Plus } from 'lucide-react';
 import { PointerEvent, useRef, WheelEvent } from 'react';
+import { sfx } from '../utils/sfx';
 
 interface TimeDialProps {
   minutes: number;
@@ -38,6 +39,13 @@ export function TimeDial({
   const knobX = center + radius * Math.cos(angleRad);
   const knobY = center + radius * Math.sin(angleRad);
 
+  const commitMinutes = (next: number) => {
+    if (next !== safeMinutes) {
+      sfx.dialTick();
+      onChange(next);
+    }
+  };
+
   const updateDialMinutesFromPointer = (clientX: number, clientY: number) => {
     const svg = svgRef.current;
     if (!svg) return;
@@ -59,9 +67,7 @@ export function TimeDial({
       maxHours * HOUR_MINUTES,
       hours * HOUR_MINUTES + nextDialMins
     );
-    if (nextTotal !== safeMinutes) {
-      onChange(nextTotal);
-    }
+    commitMinutes(nextTotal);
   };
 
   const handlePointerDown = (e: PointerEvent<SVGSVGElement>) => {
@@ -88,23 +94,21 @@ export function TimeDial({
       minMinutes,
       Math.min(maxHours * HOUR_MINUTES, safeMinutes + step)
     );
-    if (next !== safeMinutes) {
-      onChange(next);
-    }
+    commitMinutes(next);
   };
 
   const handleAddHour = () => {
     const next = Math.min(maxHours * HOUR_MINUTES, safeMinutes + HOUR_MINUTES);
-    onChange(next);
+    commitMinutes(next);
   };
 
   const handleSubtractHour = () => {
     if (hours === 0) return;
     if (hours === 1 && dialMinutes === 0) {
-      onChange(30);
+      commitMinutes(30);
       return;
     }
-    onChange(Math.max(minMinutes, safeMinutes - HOUR_MINUTES));
+    commitMinutes(Math.max(minMinutes, safeMinutes - HOUR_MINUTES));
   };
 
   // 12 ticks (5-minute visual markers around the 60-minute face)
@@ -145,12 +149,12 @@ export function TimeDial({
           onKeyDown={(e) => {
             if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
               e.preventDefault();
-              onChange(
+              commitMinutes(
                 Math.min(maxHours * HOUR_MINUTES, safeMinutes + 1)
               );
             } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
               e.preventDefault();
-              onChange(Math.max(minMinutes, safeMinutes - 1));
+              commitMinutes(Math.max(minMinutes, safeMinutes - 1));
             }
           }}
           onWheel={handleWheel}

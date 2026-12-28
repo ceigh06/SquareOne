@@ -1,4 +1,4 @@
-import { Clock, Plus } from 'lucide-react';
+import { Clock, Plus, Volume2, VolumeX } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AddHabitPopover } from './components/AddHabitPopover';
 import {
@@ -9,8 +9,14 @@ import { FocusTodoList } from './components/FocusTodoList';
 import { HabitCard } from './components/HabitCard';
 import { TimeBudgetPanel } from './components/TimeBudgetPanel';
 import { AccentColor, Habit, HabitIconName } from './types/habit';
-import { formatDateKey, formatHeaderDate, getLocalToday } from './utils/dates';
+import {
+  calculateStreak,
+  formatDateKey,
+  formatHeaderDate,
+  getLocalToday,
+} from './utils/dates';
 import { loadHabits, saveHabits } from './utils/sampleData';
+import { isSoundEnabled, setSoundEnabled, sfx } from './utils/sfx';
 import {
   FocusTodoItem,
   FocusTodoState,
@@ -36,6 +42,7 @@ export default function App() {
   );
   const [activeTimer, setActiveTimer] = useState<FocusTimerState | null>(null);
   const [isTimerModalOpen, setIsTimerModalOpen] = useState(false);
+  const [soundOn, setSoundOn] = useState<boolean>(() => isSoundEnabled());
   const timerEndAtRef = useRef<number | null>(null);
 
   // Persist habits to localStorage
@@ -101,6 +108,7 @@ export default function App() {
         setActiveTimer((prev) =>
           prev ? { ...prev, remainingSeconds: 0, isRunning: false } : null
         );
+        sfx.timerComplete();
         markHabitDoneToday(targetHabitId);
       } else {
         setActiveTimer((prev) =>
@@ -115,6 +123,21 @@ export default function App() {
   }, [activeTimer?.isRunning, activeTimer?.habitId, markHabitDoneToday]);
 
   const handleToggleDate = (habitId: string, dateKey: string) => {
+    const target = habits.find((h) => h.id === habitId);
+    if (target) {
+      if (target.completions[dateKey]) {
+        sfx.uncheck();
+      } else {
+        const nextCompletions = { ...target.completions, [dateKey]: true };
+        const isToday = dateKey === formatDateKey(today);
+        if (isToday && calculateStreak(nextCompletions, today) >= 3) {
+          sfx.streak();
+        } else {
+          sfx.check();
+        }
+      }
+    }
+
     setHabits((prev) =>
       prev.map((h) => {
         if (h.id !== habitId) return h;
@@ -155,6 +178,7 @@ export default function App() {
       ...prev,
       selectedIds: [id, ...prev.selectedIds],
     }));
+    sfx.createHabit();
   };
 
   const handleUpdateHabit = (
@@ -167,6 +191,7 @@ export default function App() {
   };
 
   const handleDeleteHabit = (habitId: string) => {
+    sfx.deleteHabit();
     setHabits((prev) => prev.filter((h) => h.id !== habitId));
     setTimeBudgetConfig((prev) => ({
       ...prev,
@@ -188,6 +213,7 @@ export default function App() {
     items: FocusTodoItem[],
     totalMinutes: number
   ) => {
+    sfx.confirmPlan();
     setFocusTodo({
       dateKey: formatDateKey(today),
       totalMinutes,
@@ -206,6 +232,7 @@ export default function App() {
       isRunning: true,
     });
     setIsTimerModalOpen(true);
+    sfx.timerStart();
   };
 
   const handleTogglePauseTimer = () => {
@@ -220,6 +247,7 @@ export default function App() {
         remainingSeconds: remaining,
         isRunning: false,
       });
+      sfx.timerPause();
     } else if (activeTimer.remainingSeconds > 0) {
       timerEndAtRef.current =
         Date.now() + activeTimer.remainingSeconds * 1000;
@@ -227,6 +255,7 @@ export default function App() {
         ...activeTimer,
         isRunning: true,
       });
+      sfx.timerResume();
     }
   };
 
@@ -242,10 +271,17 @@ export default function App() {
 
   const handleMarkModalHabitDone = () => {
     if (!activeTimer) return;
+    sfx.timerComplete();
     markHabitDoneToday(activeTimer.habitId);
     timerEndAtRef.current = null;
     setActiveTimer(null);
     setIsTimerModalOpen(false);
+  };
+
+  const handleToggleSound = () => {
+    const next = !soundOn;
+    setSoundEnabled(next);
+    setSoundOn(next);
   };
 
   const activeTimerHabit = activeTimer
@@ -256,9 +292,16 @@ export default function App() {
     !isTimerModalOpen && activeTimer && activeTimer.remainingSeconds > 0;
 
   return (
-    <div className="min-h-screen w-full bg-[var(--color-bg-canvas)] px-2.5 py-2.5 text-[var(--color-text-primary)]">
-      {/* Slim Top Bar */}
-      <header className="mb-2.5 flex items-center justify-between gap-2 px-0.5">
+    <div className="min-h-screen w-full overflow-x-hidden bg-[var(--color-bg-canvas)] text-[var(--color-text-primary)]">
+      {/* Full-width frameless WCO drag bar */}
+      <div
+        aria-hidden="true"
+        className="wco-drag-strip fixed inset-x-0 top-0 z-40 bg-[var(--color-bg-canvas)]"
+      />
+
+      <div className="mx-auto min-h-screen w-full min-w-[320px] max-w-[360px] overflow-x-hidden px-2.5 pb-2.5">
+        {/* Slim Top Bar */}
+        <header className="wco-drag-header mb-2.5 flex items-center justify-between gap-2 px-0.5">
         <div className="flex min-w-0 items-center gap-1.5">
           <svg
             width="18"
@@ -317,7 +360,26 @@ export default function App() {
           </time>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="wco-no-drag flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={handleToggleSound}
+            title={soundOn ? 'Mute sounds' : 'Enable sounds'}
+            aria-label={soundOn ? 'Mute sounds' : 'Enable sounds'}
+            aria-pressed={!soundOn}
+            className={`wco-no-drag flex h-7 w-7 items-center justify-center rounded-[6px] border focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-text-primary)] ${
+              soundOn
+                ? 'border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)]'
+                : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-subtle)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-secondary)]'
+            }`}
+          >
+            {soundOn ? (
+              <Volume2 size={13} strokeWidth={2.1} className="shrink-0" />
+            ) : (
+              <VolumeX size={13} strokeWidth={2.1} className="shrink-0" />
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -339,7 +401,7 @@ export default function App() {
                 : 'Time Budget Split'
             }
             aria-expanded={showTimeBudget}
-            className={`flex h-7 items-center justify-center rounded-[6px] border focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-text-primary)] ${
+            className={`wco-no-drag flex h-7 items-center justify-center rounded-[6px] border focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-text-primary)] ${
               hasLiveTimerBadge ? 'gap-1 px-1.5' : 'w-7'
             } ${
               showTimeBudget
@@ -366,7 +428,7 @@ export default function App() {
             title="Add Habit"
             aria-label="Add Habit"
             aria-expanded={showAdd}
-            className={`flex h-7 w-7 items-center justify-center rounded-[6px] border focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-text-primary)] ${
+            className={`wco-no-drag flex h-7 w-7 items-center justify-center rounded-[6px] border focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-text-primary)] ${
               showAdd
                 ? 'border-[var(--color-border-strong)] bg-[var(--color-bg-elevated)] text-[var(--color-text-primary)]'
                 : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)]'
@@ -460,6 +522,7 @@ export default function App() {
           onClose={() => setIsTimerModalOpen(false)}
         />
       )}
+      </div>
     </div>
   );
 }
